@@ -13,8 +13,9 @@ impl LineConsumer for CsvPrinter {
         &mut self,
         _first_date: Date,
     ) {
-        println!("date,time,remote address,method,path,status,bytes sent,referer");
+        println!("date,time,remote address,method,path,status,bytes sent,referer,user agent");
     }
+
     fn eat_line(
         &mut self,
         line: LogLine,
@@ -23,7 +24,7 @@ impl LineConsumer for CsvPrinter {
     ) {
         if filtered_out { return; }
         println!(
-            r#"{},{},{},{},"{}",{},{},"{}""#,
+            r#"{},{},{},{},"{}",{},{},"{}","{}""#,
             line.date(),
             line.time(),
             line.remote_addr,
