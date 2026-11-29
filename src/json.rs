@@ -6,9 +6,18 @@ use {
 };
 
 /// A printer writing lines as a JSON array
-#[derive(Default)]
 struct JsonPrinter {
     written: usize,
+    parse_options: LogLineParseOptions,
+}
+
+impl JsonPrinter {
+    pub fn new(opt: LogLineParseOptions) -> Self {
+        Self {
+            written: 0,
+            parse_options: opt,
+        }
+    }
 }
 
 impl LineConsumer for JsonPrinter {
@@ -55,13 +64,18 @@ impl LineConsumer for JsonPrinter {
         }
         println!("\n]");
     }
+
+    fn log_line_parse_options(&self) -> LogLineParseOptions {
+        self.parse_options
+    }
 }
 
 pub fn print_json_lines(
     path: &[PathBuf],
     args: &args::Args,
 ) -> Result<(), RhitError> {
-    let mut printer = JsonPrinter::default();
+    let parse_opts = LogLineParseOptions::from_fields(args.fields.as_ref());
+    let mut printer = JsonPrinter::new(parse_opts);
     let mut file_reader = FileReader::new(path, args, &mut printer)?;
     time!("reading files", file_reader.read_all_files())?;
     Ok(())

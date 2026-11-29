@@ -26,6 +26,10 @@ impl LineConsumer for RawPrinter {
             print!("{}", raw_line);
         }
     }
+
+    fn log_line_parse_options(&self) -> LogLineParseOptions {
+        LogLineParseOptions::none()
+    }
 }
 
 pub fn print_raw_lines(

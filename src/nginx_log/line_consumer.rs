@@ -8,9 +8,7 @@ use {
 };
 
 pub trait LineConsumer {
-    fn log_line_parse_options(&self) -> LogLineParseOptions {
-        LogLineParseOptions::all()
-    }
+    fn log_line_parse_options(&self) -> LogLineParseOptions;
 
     fn start_eating(
         &mut self,

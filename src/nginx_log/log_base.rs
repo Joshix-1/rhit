@@ -6,12 +6,24 @@ use {
 };
 
 /// the content for a base being built
-#[derive(Default)]
 struct BaseContent {
     lines: Vec<LogLine>,
     bar_idx: usize,
     unfiltered_histogram: DateHistogram,
     filtered_histogram: DateHistogram,
+    pub parse_opts: LogLineParseOptions,
+}
+
+impl Default for BaseContent {
+    fn default() -> Self {
+        Self {
+            lines: Default::default(),
+            bar_idx: Default::default(),
+            unfiltered_histogram: Default::default(),
+            filtered_histogram: Default::default(),
+            parse_opts: LogLineParseOptions::all(),
+        }
+    }
 }
 
 impl LineConsumer for BaseContent {
@@ -46,6 +58,10 @@ impl LineConsumer for BaseContent {
             self.lines.push(log_line);
         }
     }
+
+    fn log_line_parse_options(&self) -> LogLineParseOptions {
+        self.parse_opts
+    }
 }
 
 pub struct LogBase {
@@ -63,7 +79,10 @@ impl LogBase {
         paths: &[PathBuf],
         args: &args::Args,
     ) -> Result<Self, RhitError> {
-        let mut base_content = BaseContent::default();
+        let mut base_content = BaseContent {
+            parse_opts: LogLineParseOptions::from_fields(args.fields.as_ref()),
+            ..Default::default()
+        };
         let mut file_reader = FileReader::new(paths, args, &mut base_content)?;
         time!("reading files", file_reader.read_all_files())?;
         let filterer = file_reader.filterer();
