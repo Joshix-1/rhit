@@ -1,8 +1,9 @@
+use small_fixed_array::FixedString;
+
 use {
     crate::*,
     std::{
         num::ParseIntError,
-        str::FromStr,
     },
     thiserror::Error,
 };
@@ -17,6 +18,8 @@ pub enum ParseLogError {
     InvalidDateTime(#[from] ParseDateTimeError),
     #[error("expected int")]
     IntExpected(#[from] ParseIntError),
+    #[error("field too long")]
+    FieldTooLong(#[from] small_fixed_array::InvalidStrLength)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -75,13 +78,6 @@ impl LogLineParseOptions {
 }
 
 #[inline]
-fn parse_if<'v, R>(value: &'v str, condition: bool, parse: impl FnOnce(&'v str) -> R) -> Option<R>
-    where R: 'static
-{
-    condition.then(|| parse(value))
-}
-
-#[inline]
 fn try_parse_if<'v, R, E>(value: &'v str, condition: bool, parse: impl FnOnce(&'v str) -> Result<R, E>) -> Result<Option<R>, E>
     where R: 'static,
         E: 'static
@@ -99,15 +95,15 @@ fn try_parse_if<'v, R, E>(value: &'v str, condition: bool, parse: impl FnOnce(&'
 // (app is about 3% faster if I replace this field with a string)
 #[derive(Debug)]
 pub struct LogLine {
-    pub remote_addr: Box<str>,
+    pub remote_addr: FixedString<u8>,
     pub date_time: DateTime,
     pub date_idx: usize,
     pub method: Method,
-    pub path: Box<str>,
+    pub path: FixedString<u8>,
     pub status: u16,
     pub bytes_sent: u64,
-    pub referer: Box<str>,
-    pub user_agent: Box<str>,
+    pub referer: FixedString<u8>,
+    pub user_agent: FixedString<u8>,
 }
 
 impl DateIndexed for LogLine {
@@ -156,20 +152,20 @@ impl LogLine {
     #[inline]
     pub fn parse_from_str(s: &str, options: LogLineParseOptions) -> Result<Self, ParseLogError> {
         let mut ranger = Ranger::new(s);
-        let remote_addr = parse_if(ranger.until(' ')?, options.parse_remote_addr, Box::from).unwrap_or_default();
-        let date_time = try_parse_if(ranger.between('[', ']')?, options.parse_date_time, DateTime::from_nginx)?.unwrap_or_else(|| DateTime::DEFAULT);
+        let remote_addr = try_parse_if(ranger.until(' ')?, options.parse_remote_addr, str::parse)?.unwrap_or_default();
+        let date_time = try_parse_if(ranger.between('[', ']')?, options.parse_date_time, DateTime::from_nginx)?.unwrap_or(DateTime::DEFAULT);
         let mut request = ranger.between('"', '"')?.split(' ');
         let (method, path) = match (request.next(), request.next()) {
             (Some(method), Some(path)) => (Method::from(method), path),
             (Some(path), None) => (Method::None, path),
             _ => unreachable!(),
         };
-        let path = options.parse_path.then(|| path.split('?').next().unwrap().into()).unwrap_or_default();
+        let path = if options.parse_path { path.split('?').next().unwrap().parse()? } else { Default::default() };
         let status = try_parse_if(ranger.between(' ', ' ')?, options.parse_status, str::parse)?.unwrap_or_default();
         let bytes_sent = try_parse_if(ranger.between(' ', ' ')?, options.parse_bytes_sent, str::parse)?.unwrap_or_default();
-        let referer = parse_if(ranger.between('"', '"')?, options.parse_referer, Box::from).unwrap_or_default();
+        let referer = try_parse_if(ranger.between('"', '"')?, options.parse_referer, str::parse)?.unwrap_or_default();
         ranger.until(' ')?; // eat space
-        let user_agent = parse_if(ranger.between('"', '"')?, options.parse_user_agent, Box::from).unwrap_or_default();
+        let user_agent = try_parse_if(ranger.between('"', '"')?, options.parse_user_agent, str::parse)?.unwrap_or_default();
         Ok(LogLine {
             remote_addr,
             date_time,
