@@ -30,8 +30,8 @@ pub struct LogLineParseOptions {
     pub parse_user_agent: bool,
 }
 
-impl Default for LogLineParseOptions {
-    fn default() -> Self {
+impl LogLineParseOptions {
+    pub const fn all() -> Self {
         Self {
             parse_remote_addr: true,
             parse_date_time: true,
@@ -41,6 +41,36 @@ impl Default for LogLineParseOptions {
             parse_referer: true,
             parse_user_agent: true,
         }
+    }
+
+    pub const fn none() -> Self {
+        Self {
+            parse_remote_addr: false,
+            parse_date_time: false,
+            parse_path: false,
+            parse_status: false,
+            parse_bytes_sent: false,
+            parse_referer: false,
+            parse_user_agent: false,
+        }
+    }
+
+    fn from_fields(fields: &[Field]) -> Self {
+        let mut value = Self::none();
+
+        for field in fields {
+            match field {
+                Field::Dates => value.parse_date_time = true,
+                Field::Times => value.parse_date_time = true,
+                Field::Methods => (),
+                Field::Status => value.parse_status = true,
+                Field::Ip => value.parse_remote_addr = true,
+                Field::Referers => value.parse_referer = true,
+                Field::Paths => value.parse_path = true,
+                Field::UserAgents => value.parse_user_agent = true,
+            }
+        }
+        value
     }
 }
 
@@ -124,7 +154,7 @@ impl LogLine {
     }
 
     #[inline]
-    fn parse_from_str(s: &str, options: LogLineParseOptions) -> Result<Self, ParseLogError> {
+    pub fn parse_from_str(s: &str, options: LogLineParseOptions) -> Result<Self, ParseLogError> {
         let mut ranger = Ranger::new(s);
         let remote_addr = parse_if(ranger.until(' ')?, options.parse_remote_addr, Box::from).unwrap_or_default();
         let date_time = try_parse_if(ranger.between('[', ']')?, options.parse_date_time, DateTime::from_nginx)?.unwrap_or_else(|| DateTime::DEFAULT);
@@ -151,13 +181,6 @@ impl LogLine {
             referer,
             user_agent,
         })
-    }
-}
-
-impl FromStr for LogLine {
-    type Err = ParseLogError;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::parse_from_str(s, Default::default())
     }
 }
 

@@ -1,3 +1,5 @@
+use crate::LogLineParseOptions;
+
 use {
     crate::{
         Date,
@@ -6,6 +8,10 @@ use {
 };
 
 pub trait LineConsumer {
+    fn log_line_parse_options(&self) -> LogLineParseOptions {
+        LogLineParseOptions::all()
+    }
+
     fn start_eating(
         &mut self,
         _first_date: Date,
@@ -22,4 +28,3 @@ pub trait LineConsumer {
     ) {
     }
 }
-

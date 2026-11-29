@@ -101,4 +101,3 @@ impl LogBase {
         self.lines.is_empty()
     }
 }
-

@@ -29,6 +29,13 @@ pub fn get_file_first_date(path: &Path) -> Result<Option<Date>, RhitError> {
         read_first_date(file)
     }
 }
+
+const PARSE_ONLY_DATE: LogLineParseOptions = {
+    let mut opt = LogLineParseOptions::none();
+    opt.parse_date_time = true;
+    opt
+};
+
 fn read_first_date<R: Read>(file: R) -> Result<Option<Date>, RhitError> {
     let mut reader = BufReader::new(file);
     let mut line = String::new();
@@ -45,7 +52,7 @@ fn read_first_date<R: Read>(file: R) -> Result<Option<Date>, RhitError> {
             debug!("line too short"); // doesn't contain a log
             continue;
         }
-        match LogLine::from_str(&line) {
+        match LogLine::parse_from_str(&line, PARSE_ONLY_DATE) {
             Ok(l) => {
                 return Ok(Some(l.date()));
             }
@@ -172,7 +179,7 @@ impl<'c, C: LineConsumer> FileReader<'c, C> {
             if reader.read_line(&mut line)? == 0 {
                 break; // EOF
             }
-            match LogLine::from_str(&line) {
+            match LogLine::parse_from_str(&line, self.consumer.log_line_parse_options()) {
                 Ok(log_line) => {
                     let filtered_out = !self.filterer.accepts(&log_line);
                     self.consumer.eat_line(log_line, &line, filtered_out);
