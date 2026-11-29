@@ -57,6 +57,19 @@ pub struct DateTime {
 }
 
 impl DateTime {
+    pub const DEFAULT: DateTime = DateTime {
+        date: Date {
+            year: 1970,
+            day: 1,
+            month: 1,
+        },
+        time: Time {
+            hour: 0,
+            minute: 0,
+            second: 0,
+        }
+    };
+
     pub fn new(
         year: u16, // in [0-4000]
         month: u8, // in [1-12]

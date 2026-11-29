@@ -19,6 +19,51 @@ pub enum ParseLogError {
     IntExpected(#[from] ParseIntError),
 }
 
+#[derive(Debug)]
+pub struct LogLineParseOptions {
+    pub parse_remote_addr: bool,
+    pub parse_date_time: bool,
+    pub parse_path: bool,
+    pub parse_status: bool,
+    pub parse_bytes_sent: bool,
+    pub parse_referer: bool,
+    pub parse_user_agent: bool,
+}
+
+impl Default for LogLineParseOptions {
+    fn default() -> Self {
+        Self {
+            parse_remote_addr: true,
+            parse_date_time: true,
+            parse_path: true,
+            parse_status: true,
+            parse_bytes_sent: true,
+            parse_referer: true,
+            parse_user_agent: true,
+        }
+    }
+}
+
+#[inline]
+fn parse_if<'v, R>(value: &'v str, condition: bool, parse: impl FnOnce(&'v str) -> R) -> Option<R>
+    where R: 'static
+{
+    condition.then(|| parse(value))
+}
+
+#[inline]
+fn try_parse_if<'v, R, E>(value: &'v str, condition: bool, parse: impl FnOnce(&'v str) -> Result<R, E>) -> Result<Option<R>, E>
+    where R: 'static,
+        E: 'static
+{
+    if condition {
+        parse(value).map(Option::Some)
+    } else {
+        Ok(Option::None)
+    }
+}
+
+
 /// A line in the access log, describing a hit.
 // perf note: parsing the remote adress as IP is costly
 // (app is about 3% faster if I replace this field with a string)
@@ -77,26 +122,24 @@ impl LogLine {
     pub fn time(&self) -> Time {
         self.date_time.time
     }
-}
 
-impl FromStr for LogLine {
-    type Err = ParseLogError;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    #[inline]
+    fn parse_from_str(s: &str, options: LogLineParseOptions) -> Result<Self, ParseLogError> {
         let mut ranger = Ranger::new(s);
-        let remote_addr = ranger.until(' ')?.into();
-        let date_time = DateTime::from_nginx(ranger.between('[', ']')?)?;
+        let remote_addr = parse_if(ranger.until(' ')?, options.parse_remote_addr, Box::from).unwrap_or_default();
+        let date_time = try_parse_if(ranger.between('[', ']')?, options.parse_date_time, DateTime::from_nginx)?.unwrap_or_else(|| DateTime::DEFAULT);
         let mut request = ranger.between('"', '"')?.split(' ');
         let (method, path) = match (request.next(), request.next()) {
             (Some(method), Some(path)) => (Method::from(method), path),
             (Some(path), None) => (Method::None, path),
             _ => unreachable!(),
         };
-        let path = path.split('?').next().unwrap().into();
-        let status = ranger.between(' ', ' ')?.parse()?;
-        let bytes_sent = ranger.between(' ', ' ')?.parse()?;
-        let referer = ranger.between('"', '"')?.into();
+        let path = options.parse_path.then(|| path.split('?').next().unwrap().into()).unwrap_or_default();
+        let status = try_parse_if(ranger.between(' ', ' ')?, options.parse_status, str::parse)?.unwrap_or_default();
+        let bytes_sent = try_parse_if(ranger.between(' ', ' ')?, options.parse_bytes_sent, str::parse)?.unwrap_or_default();
+        let referer = parse_if(ranger.between('"', '"')?, options.parse_referer, Box::from).unwrap_or_default();
         ranger.until(' ')?; // eat space
-        let user_agent = ranger.between('"', '"')?.into();
+        let user_agent = parse_if(ranger.between('"', '"')?, options.parse_user_agent, Box::from).unwrap_or_default();
         Ok(LogLine {
             remote_addr,
             date_time,
@@ -108,6 +151,13 @@ impl FromStr for LogLine {
             referer,
             user_agent,
         })
+    }
+}
+
+impl FromStr for LogLine {
+    type Err = ParseLogError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse_from_str(s, Default::default())
     }
 }
 
